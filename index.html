@@ -242,7 +242,6 @@ body.panel #mark{opacity:0}
   <div id="bar"><span></span></div>
   <div id="loadText">AWAKENING THE LETTERS…</div>
   <div class="sign" id="sign">GAMAL YOUSI-IS</div>
-  <button id="liteNow" class="liteBtn" type="button" hidden>الجهاز بطيء؟ افتح النسخة الخفيفة</button>
 </div>
 
 <header id="top">
@@ -336,20 +335,14 @@ const rand = (() => { let s = 20261130; return (a = 0, b = 1) => { s = (s * 1680
 const PARAMS = new URLSearchParams(location.search);
 const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-/* ---------- Device check: weak devices get the light 2D version ---------- */
+/* ---------- one version for everyone; weak devices get lighter 3D settings ---------- */
 const LS = {
   get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
   set(k, v) { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) {} }
 };
-const NAVC = navigator.connection || {};
-const DEVICE_WEAK = (navigator.deviceMemory && navigator.deviceMemory <= 2) || (navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 2) ||
-  NAVC.saveData === true || /(^|-)2g$/.test(NAVC.effectiveType || '');
-const QFORCE = PARAMS.get('q'), FORCE_3D = !!QFORCE && QFORCE !== '2d';
-// if the last 3D start never became stable (tab crashed / froze), switch to the light version for good
-if (LS.get('alsun-boot') === '1') { LS.set('alsun-lite', '1'); LS.set('alsun-full', null); }
-if (FORCE_3D) LS.set('alsun-lite', null);
+// if the previous 3D start never became stable (froze / crashed), start at the lightest quality from now on
+if (LS.get('alsun-boot') === '1') LS.set('alsun-low', '1');
 LS.set('alsun-boot', null);
-const LITE = QFORCE === '2d' || (!FORCE_3D && (LS.get('alsun-lite') === '1' || (DEVICE_WEAK && LS.get('alsun-full') !== '1')));
 
 // [glyph, language code, word, reading, Arabic meaning, Arabic description]
 const LETTERS = [
@@ -980,12 +973,7 @@ function createHub({ world, toast, onOpen, onQuiz, onExplore }) {
       const b = button('tab', v[0], () => { tabs.querySelectorAll('.tab').forEach(t => { t.classList.toggle('on', t === b); t.setAttribute('aria-selected', t === b); }); pane.innerHTML = v[1] + '<p class="credit">المصدر: <a href="https://www.iua.edu.sd/collages/lang" target="_blank" rel="noopener">صفحة كلية الألسن</a> و<a href="https://iua.edu.sd/about-us/historical-overview" target="_blank" rel="noopener">موقع الجامعة</a>. للتفاصيل المعتمدة راجع الكلية.</p>'; pane.scrollTop = 0; box.scrollTop = 0; });
       b.setAttribute('role', 'tab'); b.dataset.k = k; tabs.append(b); if (!i) setTimeout(() => b.click(), 0);
     });
-    const sw = button('mini', LITE ? '✦ <span class="ar">تجربة النسخة الكاملة</span>' : '⚡ <span class="ar">تشغيل النسخة الخفيفة</span>', () => {
-      if (LITE) { LS.set('alsun-lite', null); LS.set('alsun-full', '1'); } else { LS.set('alsun-lite', '1'); LS.set('alsun-full', null); }
-      location.href = location.pathname;
-    });
-    sw.style.margin = '14px auto 4px'; sw.style.display = 'flex';
-    wrap.append(tabs, pane, sw); openModal(wrap, 'نبذة عن الجامعة والكلية');
+wrap.append(tabs, pane); openModal(wrap, 'نبذة عن الجامعة والكلية');
   }
   function passport() {
     const wrap = el('div'); wrap.dir = 'rtl';
@@ -1019,7 +1007,7 @@ async function createWorld3D(THREE, stage, progress) {
   const gl = renderer.getContext();
   const dbg = gl.getExtension('WEBGL_debug_renderer_info');
   const gpu = dbg ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL)) : '';
-  const weak = /swiftshader|llvmpipe|software|mali-4|adreno \(tm\) [34]\d\d/i.test(gpu) || (navigator.deviceMemory || 8) <= 2 || (navigator.hardwareConcurrency || 8) <= 2 || (touchDevice && (navigator.hardwareConcurrency || 8) <= 4);
+  const weak = /swiftshader|llvmpipe|software|mali-4|adreno \(tm\) [34]\d\d/i.test(gpu) || (navigator.deviceMemory || 8) <= 2 || (navigator.hardwareConcurrency || 8) <= 2 || (touchDevice && ((navigator.hardwareConcurrency || 8) <= 4 || (navigator.deviceMemory || 8) <= 4)) || LS.get('alsun-low') === '1';
   const mid = touchDevice || (navigator.deviceMemory || 8) <= 4;
   let tier = weak ? 0 : mid ? 1 : 2;
   const forced = ({ low: 0, mid: 1, high: 2 })[PARAMS.get('q')];
@@ -1150,10 +1138,10 @@ async function createWorld3D(THREE, stage, progress) {
     const u = rand(-1, 1), a = rand(0, Math.PI * 2), r = rand(r0, r1), s = Math.sqrt(1 - u * u);
     return [Math.cos(a) * s * r, u * r * flat, Math.sin(a) * s * r];
   };
-  const DUST = [3500, 7000, 13000][tier];
+  const DUST = [2000, 7000, 13000][tier];
   const dust = makeParticles(DUST, shell(5, 70, .62), particleMat({ max: 14, gain: 1.15 }));
   // two flowing ribbons of light that wind through the space
-  const ribbon = makeParticles([1200, 2600, 5000][tier], i => {
+  const ribbon = makeParticles([800, 2600, 5000][tier], i => {
     const k = rand(0, 1), arm = i % 2, a = k * Math.PI * 4 + arm * Math.PI, r = 17 + Math.sin(k * 19) * 3;
     return [Math.cos(a) * r + rand(-1, 1), (k - .5) * 20 + Math.sin(a * 2) * 2 + rand(-.7, .7) + (arm ? 3 : -4), Math.sin(a) * r + rand(-1, 1)];
   }, particleMat({ max: 12, gain: .85 }));
@@ -1604,8 +1592,8 @@ async function createWorld3D(THREE, stage, progress) {
 
   function applyQuality() {
     const dprCap = [1, 1.5, 1.75][tier];
-    let dpr = Math.min(devicePixelRatio || 1, dprCap) * (tier === 0 ? .85 : 1) * resScale;
-    const maxPixels = [7e5, 17e5, 32e5][tier];
+    let dpr = Math.min(devicePixelRatio || 1, dprCap) * (tier === 0 ? .8 : 1) * resScale;
+    const maxPixels = [55e4, 17e5, 32e5][tier];
     dpr = Math.min(dpr, Math.sqrt(maxPixels / (W * H)));
     renderer.setPixelRatio(dpr); renderer.setSize(W, H, false);
     fx = tier > 0;
@@ -1796,7 +1784,7 @@ async function createWorld3D(THREE, stage, progress) {
     u.sun.value.set(front > 0 ? clamp(tmp.x * .5 + .5, -.3, 1.3) : .75, front > 0 ? clamp(tmp.y * .5 + .5, -.3, 1.3) : 1.15);
   }
 
-  let last = performance.now(), frames = 0, acc = 0, mirrorTick = 0, fps = 60, degradeWait = 4, slowFired = false;
+  let last = performance.now(), frames = 0, acc = 0, mirrorTick = 0, fps = 60, degradeWait = 2;
   function frame(now) {
     if (!running) return;
     requestAnimationFrame(frame);
@@ -1812,9 +1800,8 @@ async function createWorld3D(THREE, stage, progress) {
       if (acc > 2.5) {
         fps = frames / acc; frames = 0; acc = 0;
         if (forced === undefined && --degradeWait < 3 && fps < 27) {
-          if (resScale > .72) { resScale -= .15; applyQuality(); }
-          else if (tier > 0) { tier--; resScale = .9; dust.geometry.setDrawRange(0, [3500, 7000, 13000][tier]); renderer.shadowMap.enabled = tier > 0; applyQuality(); }
-          else if (fps < 20 && !slowFired && api.onSlow) { slowFired = true; api.onSlow(); }
+          if (resScale > (tier === 0 ? .55 : .72)) { resScale -= .15; applyQuality(); }
+          else if (tier > 0) { tier--; resScale = .9; dust.geometry.setDrawRange(0, [2000, 7000, 13000][tier]); renderer.shadowMap.enabled = tier > 0; applyQuality(); }
         }
       }
     }
@@ -2069,27 +2056,20 @@ function createWorld2D(stage) {
   const progress = (p, label) => { $('#bar span').style.width = (p * 100) + '%'; if (label) $('#loadText').textContent = label; };
   addEventListener('alsun-voice-fail', e => toast(e.detail, 5000));
   addEventListener('error', e => console.error('Runtime error:', e.message));
-  $('#liteNow').addEventListener('click', () => { LS.set('alsun-lite', '1'); location.reload(); });
-  if (!LITE) setTimeout(() => { if (state === 'loading') $('#liteNow').hidden = false; }, 6000);
   addEventListener('unhandledrejection', e => console.error('Unhandled:', e.reason));
 
   /* build the world */
   progress(.03, 'AWAKENING THE LETTERS…');
-  const [THREE, hasGSAP] = await Promise.all([LITE ? null : loadThree(), loadGSAP()]);
+  const [THREE, hasGSAP] = await Promise.all([PARAMS.get('q') === '2d' ? null : loadThree(), loadGSAP()]);
   try { await timeout(Promise.all([document.fonts.load('700 100px "Amiri"', 'ضعحلقنسكمصهـ'), document.fonts.load('700 100px "Cormorant Garamond"', 'ABC'), document.fonts.load('400 14px "Jost"')]), 3500); } catch (e) { console.info('UI fonts unavailable'); }
   let reason = '', is3D = false;
   if (THREE) {
     LS.set('alsun-boot', '1');
     try { world = await createWorld3D(THREE, stage, progress); is3D = true; }
     catch (e) { console.error('3D initialisation failed:', e); reason = 'تعذّر تشغيل الرسوم ثلاثية الأبعاد على هذا الجهاز، فعُرضت نسخة مبسطة'; }
-  } else if (LITE) reason = 'تم تشغيل النسخة الخفيفة لتناسب جهازك. يمكنك تجربة الكاملة من زر ⓘ'; else reason = 'تعذّر تحميل مكتبة الرسوم، فعُرضت نسخة مبسطة. تحقق من الاتصال ثم أعد التحميل';
+  } else reason = 'تعذّر تحميل مكتبة الرسوم، فعُرضت نسخة مبسطة. تحقق من الاتصال ثم أعد التحميل';
   if (!world) world = createWorld2D(stage);
   world.onLost = () => toast('توقفت الرسوم مؤقتاً. أعد تحميل الصفحة إن لم تعد', 15000);
-  world.onSlow = () => {
-    LS.set('alsun-lite', '1');
-    if (state === 'intro' || state === 'explore') { toast('الجهاز بطيء قليلاً، سنفتح النسخة الخفيفة…', 2500); setTimeout(() => location.reload(), 1600); }
-    else toast('سيُفتح الموقع بالنسخة الخفيفة في المرة القادمة ليناسب جهازك', 6000);
-  };
   window.__alsun = { get state() { return state; }, get question() { return qi; }, get answers() { return answers.slice(); }, get busy() { return busy; }, world, gsap: hasGSAP };
 
   progress(1, 'READY');
